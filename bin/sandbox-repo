@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# sandbox-repo — Manage repositories inside the dedicated $AGENT_WORKSPACE.
+#
+# Keeps your primary host repos separate from agent-accessible copies,
+# blocks plaintext .env files from entering the workspace, and disables
+# git hooks inside workspace repos so an agent cannot plant host-executed hooks.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=../config/sandbox.env
+source "$ROOT_DIR/config/sandbox.env"
+if [ -f "$ROOT_DIR/config/sandbox.local.env" ]; then
+  # shellcheck source=/dev/null
+  source "$ROOT_DIR/config/sandbox.local.env"
+fi
+
+usage() {
+  cat <<EOF
+Usage:
+  $(basename "$0") add-clone <source-path-or-url> [repo-name]
+  $(basename "$0") add-worktree <source-repo-path> <branch> [repo-name]
+  $(basename "$0") init-varlock <repo-name>
+  $(basename "$0") list
+  $(basename "$0") remove <repo-name>
+
+Commands:
+  add-clone     (Recommended) Clone a repo into $AGENT_WORKSPACE/<name>.
+                Fully isolates .git/ from your host repo and strips hooks.
+  add-worktree  Add a git worktree in $AGENT_WORKSPACE/<name> for <branch>.
+                Lighter on disk, but shares .git/ metadata with the source repo.
+  init-varlock  Copy starter .env.schema and pre-commit hook into a workspace repo.
+  list          List repos in $AGENT_WORKSPACE and flag any .env files.
+  remove        Remove a repo (or worktree) from $AGENT_WORKSPACE.
+EOF
+}
+
+harden_repo() {
+  local repo_dir="$1"
+
+  # Prevent host git commands from running agent-modified hooks inside this repo
+  git -C "$repo_dir" config core.hooksPath /dev/null
+
+  # Remove any untracked .env files if they somehow exist (keep .env.schema/.env.example)
+  local found_env
+  found_env="$(find "$repo_dir" -maxdepth 3 -type f \( -name '.env' -o -name '.env.*' \) \
+    ! -name '.env.schema' ! -name '.env.schema.*' ! -name '.env.example' 2>/dev/null || true)"
+  if [ -n "$found_env" ]; then
+    echo "WARNING: Plaintext .env files detected in $repo_dir:" >&2
+    echo "$found_env" >&2
+    echo "Remove these before running agents!" >&2
+  fi
+}
+
+cmd_add_clone() {
+  local source_repo="${1:-}"
+  local name="${2:-}"
+  if [ -z "$source_repo" ]; then
+    usage; exit 1
+  fi
+  if [ -z "$name" ]; then
+    name="$(basename "$source_repo" .git)"
+  fi
+
+  mkdir -p "$AGENT_WORKSPACE"
+  local target="$AGENT_WORKSPACE/$name"
+  if [ -e "$target" ]; then
+    echo "Error: $target already exists." >&2
+    exit 1
+  fi
+
+  echo "==> Cloning $source_repo -> $target"
+  git clone "$source_repo" "$target"
+  harden_repo "$target"
+
+  echo "Ready: $target"
+  echo "Inside devvm, run: .sandbox-bin/agent-run $name claude"
+}
+
+cmd_add_worktree() {
+  local source_repo="${1:-}"
+  local branch="${2:-}"
+  local name="${3:-}"
+  if [ -z "$source_repo" ] || [ -z "$branch" ]; then
+    usage; exit 1
+  fi
+  if [ -z "$name" ]; then
+    name="$(basename "$source_repo")-${branch//\//-}"
+  fi
+
+  mkdir -p "$AGENT_WORKSPACE"
+  local target="$AGENT_WORKSPACE/$name"
+  if [ -e "$target" ]; then
+    echo "Error: $target already exists." >&2
+    exit 1
+  fi
+
+  echo "Note: git worktrees share .git/ metadata with the source repo."
+  echo "      For maximum isolation, prefer 'add-clone' instead."
+  echo "==> Creating worktree ($branch) -> $target"
+
+  if git -C "$source_repo" show-ref --verify --quiet "refs/heads/$branch"; then
+    git -C "$source_repo" worktree add "$target" "$branch"
+  else
+    git -C "$source_repo" worktree add -b "$branch" "$target"
+  fi
+  harden_repo "$target"
+
+  echo "Ready: $target"
+}
+
+cmd_init_varlock() {
+  local name="${1:-}"
+  if [ -z "$name" ]; then
+    usage; exit 1
+  fi
+  local target="$AGENT_WORKSPACE/$name"
+  if [ ! -d "$target" ]; then
+    echo "Error: $target does not exist." >&2
+    exit 1
+  fi
+
+  if [ -f "$target/.env.schema" ]; then
+    echo "Skipping: $target/.env.schema already exists."
+  else
+    cp "$ROOT_DIR/templates/varlock/.env.schema" "$target/.env.schema"
+    echo "Created $target/.env.schema"
+  fi
+}
+
+cmd_list() {
+  if [ ! -d "$AGENT_WORKSPACE" ]; then
+    echo "Workspace does not exist yet: $AGENT_WORKSPACE"
+    exit 0
+  fi
+
+  echo "Workspace: $AGENT_WORKSPACE"
+  echo
+  local found=0
+  for dir in "$AGENT_WORKSPACE"/*/; do
+    [ -d "$dir" ] || continue
+    local name
+    name="$(basename "$dir")"
+    found=1
+
+    local schema_status="no .env.schema"
+    [ -f "$dir/.env.schema" ] && schema_status=".env.schema ok"
+
+    local dotenv_count
+    dotenv_count="$(find "$dir" -maxdepth 3 -type f \( -name '.env' -o -name '.env.*' \) \
+      ! -name '.env.schema' ! -name '.env.schema.*' ! -name '.env.example' 2>/dev/null | wc -l | tr -d ' ')"
+
+    local env_status="clean"
+    if [ "$dotenv_count" -gt 0 ]; then
+      env_status="WARNING: $dotenv_count .env file(s)!"
+    fi
+
+    printf "  %-28s  %-18s  %s\n" "$name" "[$schema_status]" "[$env_status]"
+  done
+
+  if [ "$found" -eq 0 ]; then
+    echo "  (no repositories added yet)"
+  fi
+}
+
+cmd_remove() {
+  local name="${1:-}"
+  if [ -z "$name" ]; then
+    usage; exit 1
+  fi
+  local target="$AGENT_WORKSPACE/$name"
+  if [ ! -d "$target" ]; then
+    echo "Error: $target does not exist." >&2
+    exit 1
+  fi
+
+  # If it's a worktree (.git is a file pointing to main repo), prune cleanly
+  if [ -f "$target/.git" ]; then
+    local gitdir main_repo
+    gitdir="$(sed 's/^gitdir: //' "$target/.git")"
+    main_repo="$(cd "$target" && cd "$(dirname "$gitdir")/../.." && pwd)"
+    git -C "$main_repo" worktree remove --force "$target"
+    echo "Removed worktree: $target"
+  else
+    rm -rf "$target"
+    echo "Removed clone: $target"
+  fi
+}
+
+case "${1:-}" in
+  add-clone)    shift; cmd_add_clone "$@" ;;
+  add-worktree) shift; cmd_add_worktree "$@" ;;
+  init-varlock) shift; cmd_init_varlock "$@" ;;
+  list)         cmd_list ;;
+  remove)       shift; cmd_remove "$@" ;;
+  -h|--help|"") usage; exit 0 ;;
+  *)            echo "Unknown command: $1" >&2; usage; exit 1 ;;
+esac

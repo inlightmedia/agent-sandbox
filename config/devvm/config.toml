@@ -1,0 +1,15 @@
+# devvm global configuration (~/.config/devvm/config.toml)
+# Tuned for a single shared outer-shell VM on a 24 GB RAM Mac.
+#
+# Install via: ./bin/sandbox-bootstrap
+# CLI flags always override values in this file.
+
+# Default outbound network tier enforced by devvm's host-side proxy.
+# "allowlist" blocks arbitrary outbound traffic and only permits hosts listed
+# in ~/.config/devvm/policy, built-in agent endpoints, and bound secret hosts.
+network = "allowlist"
+
+[size]
+cpus = 4
+memory = "10GiB"
+disk = "80GiB"

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Git pre-commit hook (install in your HOST repositories, not inside untrusted clones).
+#
+# 1. Blocks committing plaintext .env / .env.* files (allows .env.schema & .env.example).
+# 2. Runs `varlock scan` to catch hardcoded secrets in staged changes.
+
+set -euo pipefail
+
+# Block plaintext .env files
+STAGED_DOTENV="$(git diff --cached --name-only | grep -E '(^|/)\.env(\..+)?$' | grep -Ev '(^|/)\.env\.(schema|example)(\..+)?$' || true)"
+if [ -n "$STAGED_DOTENV" ]; then
+  echo "BLOCKED: Plaintext .env file(s) staged for commit:" >&2
+  echo "$STAGED_DOTENV" >&2
+  echo "Use .env.schema (Varlock) instead of plaintext .env files." >&2
+  exit 1
+fi
+
+# Run varlock leak scanner if installed
+if command -v varlock >/dev/null 2>&1; then
+  varlock scan
+fi

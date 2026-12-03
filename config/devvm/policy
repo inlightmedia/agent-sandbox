@@ -1,0 +1,28 @@
+# devvm outbound network allowlist (~/.config/devvm/policy)
+# Used when `network = "allowlist"` is active.
+#
+# Keep this list minimal so a prompt-injected agent cannot exfiltrate code or
+# data to arbitrary webhook/paste/attacker domains.
+
+# AI coding agent APIs
+api.anthropic.com
+api.openai.com
+
+# Git hosting & releases
+github.com
+api.github.com
+objects.githubusercontent.com
+raw.githubusercontent.com
+
+# Package registries (remove any you don't use)
+registry.npmjs.org
+pypi.org
+files.pythonhosted.org
+crates.io
+static.crates.io
+proxy.golang.org
+sum.golang.org
+
+# Tool installers (needed only during initial VM layer/bootstrap if not cached)
+nono.sh
+varlock.dev

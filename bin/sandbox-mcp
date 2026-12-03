@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# sandbox-mcp — Start the host-side MCP Capability Gateway.
+#
+# Runs strictly on the developer's HOST machine (never inside the VM).
+# Optionally wraps startup with `varlock run` so real host credentials are
+# injected into the gateway process at runtime without writing .env files.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=../config/sandbox.env
+source "$ROOT_DIR/config/sandbox.env"
+if [ -f "$ROOT_DIR/config/sandbox.local.env" ]; then
+  # shellcheck source=/dev/null
+  source "$ROOT_DIR/config/sandbox.local.env"
+fi
+
+GATEWAY_DIR="$ROOT_DIR/mcp-gateway"
+USE_VARLOCK=0
+PASS_ARGS=()
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [--with-varlock] [--stdio]
+
+Options:
+  --with-varlock  Run the gateway via 'varlock run' so host secrets are resolved
+                  into this host-only process (requires .env.schema in current dir)
+  --stdio         Run over stdio instead of Streamable HTTP
+  -h, --help      Show this help message
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --with-varlock) USE_VARLOCK=1 ;;
+    --stdio)        PASS_ARGS+=(--stdio) ;;
+    -h|--help)      usage; exit 0 ;;
+    *)              echo "Unknown option: $1" >&2; usage; exit 1 ;;
+  esac
+  shift
+done
+
+if [ ! -d "$GATEWAY_DIR/node_modules" ]; then
+  echo "==> Installing mcp-gateway dependencies..."
+  (cd "$GATEWAY_DIR" && npm install)
+fi
+
+export AGENT_WORKSPACE
+export MCP_GATEWAY_HOST="${MCP_GATEWAY_HOST:-127.0.0.1}"
+export MCP_GATEWAY_PORT="${MCP_GATEWAY_PORT:-7337}"
+if [ -z "${MCP_POLICY_PATH:-}" ]; then
+  if [ -f "$ROOT_DIR/config/mcp-policy.local.json" ]; then
+    export MCP_POLICY_PATH="$ROOT_DIR/config/mcp-policy.local.json"
+  else
+    export MCP_POLICY_PATH="$ROOT_DIR/config/mcp-policy.json"
+  fi
+fi
+
+if [ "$USE_VARLOCK" -eq 1 ]; then
+  if ! command -v varlock >/dev/null 2>&1; then
+    echo "Error: varlock is not installed on the host." >&2
+    exit 1
+  fi
+  exec varlock run -- node "$GATEWAY_DIR/src/server.js" "${PASS_ARGS[@]}"
+else
+  exec node "$GATEWAY_DIR/src/server.js" "${PASS_ARGS[@]}"
+fi

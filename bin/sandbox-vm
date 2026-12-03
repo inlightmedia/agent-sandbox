@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# sandbox-vm — Start, enter, or inspect the single shared devvm outer shell.
+#
+# Runs ONE devvm mounted on $AGENT_WORKSPACE so 10-15 concurrent AI agents
+# share a single 10 GiB Linux VM instead of spawning 10-15 separate VMs.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=../config/sandbox.env
+source "$ROOT_DIR/config/sandbox.env"
+if [ -f "$ROOT_DIR/config/sandbox.local.env" ]; then
+  # shellcheck source=/dev/null
+  source "$ROOT_DIR/config/sandbox.local.env"
+fi
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") <start|enter|size|network|stop|status> [args...]
+
+Commands:
+  start | enter   Start (if stopped) and enter the shared devvm on $AGENT_WORKSPACE
+  size            Apply configured RAM/CPU/disk limits (${DEVVM_MEMORY_GIB} GiB / ${DEVVM_CPUS} vCPU / ${DEVVM_DISK_GIB} GiB)
+  network [tier]  Show or set the devvm network tier (default: ${DEVVM_NETWORK})
+  stop            Stop the shared devvm
+  status          Show devvm / Lima VM status
+EOF
+}
+
+require_devvm() {
+  if ! command -v devvm >/dev/null 2>&1; then
+    echo "Error: devvm is not installed. Run ./bin/sandbox-bootstrap first." >&2
+    exit 1
+  fi
+  if [ ! -d "$AGENT_WORKSPACE" ]; then
+    echo "Error: Workspace $AGENT_WORKSPACE does not exist. Run ./bin/sandbox-bootstrap first." >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  start|enter)
+    require_devvm
+    echo "==> Entering shared devvm outer shell ($AGENT_WORKSPACE)"
+    echo "    Tip: Inside (devvm), launch per-repo agents with:"
+    echo "         .sandbox-bin/agent-run <repo-name> claude"
+    echo
+    cd "$AGENT_WORKSPACE"
+    exec devvm \
+      --memory "${DEVVM_MEMORY_GIB}" \
+      --cpus "${DEVVM_CPUS}" \
+      --disk "${DEVVM_DISK_GIB}" \
+      --network "${DEVVM_NETWORK}"
+    ;;
+  size)
+    require_devvm
+    cd "$AGENT_WORKSPACE"
+    exec devvm size \
+      --memory "${DEVVM_MEMORY_GIB}" \
+      --cpus "${DEVVM_CPUS}" \
+      --disk "${DEVVM_DISK_GIB}"
+    ;;
+  network)
+    require_devvm
+    cd "$AGENT_WORKSPACE"
+    shift
+    exec devvm network "${1:-$DEVVM_NETWORK}"
+    ;;
+  stop)
+    require_devvm
+    cd "$AGENT_WORKSPACE"
+    exec devvm stop
+    ;;
+  status)
+    require_devvm
+    if command -v limactl >/dev/null 2>&1; then
+      limactl list
+    else
+      cd "$AGENT_WORKSPACE"
+      devvm status
+    fi
+    ;;
+  -h|--help|"")
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Unknown command: $1" >&2
+    usage
+    exit 1
+    ;;
+esac

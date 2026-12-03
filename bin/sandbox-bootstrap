@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# sandbox-bootstrap — Install tools and link configs on the macOS host.
+#
+# Installs:
+#   - devvm (outer micro-VM shell via Lima)
+#   - nono  (kernel-enforced per-repo sandbox)
+#   - varlock (schema-first env/secret CLI)
+#
+# Also links ~/.config/devvm/{config.toml,policy,layers/agent-sandbox.sh},
+# creates $AGENT_WORKSPACE, and installs read-only helper scripts inside
+# $AGENT_WORKSPACE/.sandbox-bin/ so they are accessible inside the shared devvm.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Load defaults and optional local overrides
+# shellcheck source=../config/sandbox.env
+source "$ROOT_DIR/config/sandbox.env"
+if [ -f "$ROOT_DIR/config/sandbox.local.env" ]; then
+  # shellcheck source=/dev/null
+  source "$ROOT_DIR/config/sandbox.local.env"
+fi
+
+DRY_RUN=0
+SKIP_INSTALL=0
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [--dry-run] [--skip-install]
+
+Options:
+  --dry-run       Print actions without installing tools or modifying files
+  --skip-install  Skip installing devvm/nono/varlock; only sync configs & workspace
+  -h, --help      Show this help message
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run)      DRY_RUN=1 ;;
+    --skip-install) SKIP_INSTALL=1 ;;
+    -h|--help)      usage; exit 0 ;;
+    *)              echo "Unknown option: $1" >&2; usage; exit 1 ;;
+  esac
+  shift
+done
+
+run() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] $*"
+  else
+    "$@"
+  fi
+}
+
+echo "==> Bootstrapping 3-layer agent sandbox (devvm + nono + varlock)"
+echo "    Workspace: $AGENT_WORKSPACE"
+echo "    VM sizing: ${DEVVM_MEMORY_GIB} GiB RAM, ${DEVVM_CPUS} vCPUs, network=${DEVVM_NETWORK}"
+echo
+
+if [ "$SKIP_INSTALL" -eq 0 ]; then
+  echo "==> Checking host dependencies..."
+
+  if ! command -v devvm >/dev/null 2>&1; then
+    echo "Installing devvm..."
+    if [ "$DRY_RUN" -eq 1 ]; then
+      echo "[dry-run] curl -fsSL https://github.com/devvmhq/devvm/releases/latest/download/install.sh | bash"
+    else
+      curl -fsSL https://github.com/devvmhq/devvm/releases/latest/download/install.sh | bash
+    fi
+  else
+    echo "  [ok] devvm: $(command -v devvm)"
+  fi
+
+  if ! command -v nono >/dev/null 2>&1; then
+    echo "Installing nono via Homebrew..."
+    run brew tap lukehinds/nono
+    run brew install nono
+  else
+    echo "  [ok] nono: $(command -v nono)"
+  fi
+
+  if ! command -v varlock >/dev/null 2>&1; then
+    echo "Installing varlock..."
+    if command -v npm >/dev/null 2>&1; then
+      run npm install -g varlock
+    elif command -v brew >/dev/null 2>&1; then
+      echo "  [warn] npm not found; install Node.js or install varlock manually: https://varlock.dev"
+    fi
+  else
+    echo "  [ok] varlock: $(command -v varlock)"
+  fi
+fi
+
+echo
+echo "==> Installing devvm configuration into ~/.config/devvm..."
+DEVVM_CFG_DIR="$HOME/.config/devvm"
+run mkdir -p "$DEVVM_CFG_DIR/layers"
+
+install_cfg() {
+  local src="$1"
+  local dst="$2"
+  if [ -e "$dst" ] && [ ! -L "$dst" ]; then
+    echo "  [backup] Existing $dst -> ${dst}.bak"
+    run mv "$dst" "${dst}.bak"
+  fi
+  run ln -sfn "$src" "$dst"
+  echo "  [link] $dst -> $src"
+}
+
+install_cfg "$ROOT_DIR/config/devvm/config.toml" "$DEVVM_CFG_DIR/config.toml"
+install_cfg "$ROOT_DIR/config/devvm/policy" "$DEVVM_CFG_DIR/policy"
+install_cfg "$ROOT_DIR/config/devvm/layers/agent-sandbox.sh" "$DEVVM_CFG_DIR/layers/agent-sandbox.sh"
+
+echo
+echo "==> Preparing dedicated workspace: $AGENT_WORKSPACE"
+run mkdir -p "$AGENT_WORKSPACE/.sandbox-bin"
+
+# Copy launcher & audit helpers into the workspace as read-only so they are
+# available inside the shared devvm without mounting this entire repo.
+for helper in agent-run sandbox-audit; do
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] install -m 0555 $ROOT_DIR/bin/$helper $AGENT_WORKSPACE/.sandbox-bin/$helper"
+  else
+    rm -f "$AGENT_WORKSPACE/.sandbox-bin/$helper"
+    install -m 0555 "$ROOT_DIR/bin/$helper" "$AGENT_WORKSPACE/.sandbox-bin/$helper"
+  fi
+done
+echo "  [ok] Installed read-only helpers in $AGENT_WORKSPACE/.sandbox-bin/"
+
+echo
+echo "Done! Next steps:"
+echo "  1. Add a repo to your workspace:   ./bin/sandbox-repo add-clone ~/path/to/repo"
+echo "  2. Start the shared outer VM:      ./bin/sandbox-vm start"
+echo "  3. Inside (devvm), launch agents:  .sandbox-bin/agent-run <repo-name> claude"

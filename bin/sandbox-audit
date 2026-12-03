@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# sandbox-audit — Security audit for $AGENT_WORKSPACE (host or inside devvm).
+#
+# Checks:
+#   1. No plaintext .env / .env.* files (excluding .env.schema / .env.example)
+#   2. No vault CLIs or cloud secret tokens present in the environment
+#   3. No active executable git hooks in workspace repos
+#   4. Runs `varlock scan` across repos if varlock is installed
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$(basename "$SCRIPT_DIR")" = ".sandbox-bin" ]; then
+  WORKSPACE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+  WORKSPACE_DIR="${AGENT_WORKSPACE:-$HOME/agent-workspace}"
+fi
+
+ISSUES=0
+
+echo "==> Auditing agent workspace: $WORKSPACE_DIR"
+echo
+
+# 1. Check for plaintext .env files
+echo "[1/4] Checking for plaintext .env files..."
+if [ -d "$WORKSPACE_DIR" ]; then
+  DOTENVS="$(find "$WORKSPACE_DIR" -maxdepth 4 -type f \( -name '.env' -o -name '.env.*' \) \
+    ! -name '.env.schema' ! -name '.env.schema.*' ! -name '.env.example' 2>/dev/null || true)"
+  if [ -n "$DOTENVS" ]; then
+    echo "  [FAIL] Found plaintext .env files:"
+    echo "$DOTENVS" | sed 's/^/    /'
+    ISSUES=$((ISSUES + 1))
+  else
+    echo "  [OK] No plaintext .env files found."
+  fi
+else
+  echo "  [INFO] Workspace directory does not exist yet."
+fi
+
+# 2. Check environment for dangerous vault/cloud credentials
+echo "[2/4] Checking current shell environment for vault/cloud credentials..."
+DANGEROUS_VARS=(
+  OP_SERVICE_ACCOUNT_TOKEN
+  OP_CONNECT_TOKEN
+  AWS_SECRET_ACCESS_KEY
+  AWS_SESSION_TOKEN
+  GOOGLE_APPLICATION_CREDENTIALS
+  DOPPLER_TOKEN
+  VAULT_TOKEN
+)
+ENV_LEAK=0
+for v in "${DANGEROUS_VARS[@]}"; do
+  if [ -n "${!v:-}" ]; then
+    echo "  [WARN] $v is set in this environment!"
+    ENV_LEAK=1
+    ISSUES=$((ISSUES + 1))
+  fi
+done
+if [ "$ENV_LEAK" -eq 0 ]; then
+  echo "  [OK] No vault/cloud credential env vars set."
+fi
+
+# If running inside Linux (i.e., inside devvm), verify NO external-world / secret CLIs are installed
+if [ "$(uname -s)" = "Linux" ]; then
+  FORBIDDEN_VM_CLIS=(
+    op varlock doppler
+    gh glab
+    aws gcloud az doctl
+    kubectl helm terraform tofu
+    flyctl wrangler vercel netlify railway supabase heroku stripe
+  )
+  for cli in "${FORBIDDEN_VM_CLIS[@]}"; do
+    if command -v "$cli" >/dev/null 2>&1; then
+      echo "  [FAIL] Forbidden external-world CLI '$cli' is installed inside the Linux VM!"
+      echo "         Remove it from the VM and expose only narrow functions via mcp-gateway on the host."
+      ISSUES=$((ISSUES + 1))
+    fi
+  done
+fi
+
+# 3. Check git hooks hardening in workspace repos
+echo "[3/4] Checking git hook hardening..."
+if [ -d "$WORKSPACE_DIR" ]; then
+  for dir in "$WORKSPACE_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    [ -e "$dir/.git" ] || continue
+    hooks_path="$(git -C "$dir" config --get core.hooksPath 2>/dev/null || true)"
+    if [ "$hooks_path" != "/dev/null" ]; then
+      echo "  [WARN] $(basename "$dir"): core.hooksPath is not /dev/null (currently: '${hooks_path:-default}')"
+      ISSUES=$((ISSUES + 1))
+    fi
+  done
+  echo "  [OK] Git hook check complete."
+fi
+
+# 4. Run varlock scan across repos
+echo "[4/4] Running varlock scan..."
+if command -v varlock >/dev/null 2>&1 && [ -d "$WORKSPACE_DIR" ]; then
+  for dir in "$WORKSPACE_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    echo "  -> Scanning $(basename "$dir")..."
+    if ! (cd "$dir" && varlock scan); then
+      echo "  [FAIL] varlock scan reported potential secret leaks in $(basename "$dir")"
+      ISSUES=$((ISSUES + 1))
+    fi
+  done
+else
+  echo "  [SKIP] varlock not installed or workspace empty."
+fi
+
+echo
+if [ "$ISSUES" -eq 0 ]; then
+  echo "Audit PASSED (0 issues)."
+else
+  echo "Audit finished with $ISSUES issue(s)." >&2
+  exit 1
+fi

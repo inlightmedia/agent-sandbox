@@ -1,0 +1,17 @@
+{
+  "auditLogPath": "~/.local/state/agent-sandbox/mcp-audit.jsonl",
+  "modules": {
+    "varlock": {
+      "enabled": true
+    },
+    "github": {
+      "enabled": false,
+      "allowedRepos": [],
+      "allowDraftPrCreate": false
+    },
+    "serviceHealth": {
+      "enabled": false,
+      "allowedEnvironments": ["staging"]
+    }
+  }
+}

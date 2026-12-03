@@ -1,0 +1,19 @@
+# Never commit real environment files or secrets
+.env
+.env.*
+!.env.schema
+!.env.schema.*
+
+# Local overrides
+config/sandbox.local.env
+config/mcp-policy.local.json
+
+# Node dependencies for host MCP gateway
+mcp-gateway/node_modules/
+
+# macOS / editor noise
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
