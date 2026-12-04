@@ -13,7 +13,7 @@ const execFileAsync = promisify(execFile);
  * Agents inside the VM do NOT have the `varlock` binary or vault credentials.
  * They can only invoke these predefined, read-only/redacted functions.
  */
-export function registerVarlockTools(server, { workspaceDir, audit = () => {} }) {
+export function registerVarlockTools(server, { workspaceDir, audit = () => {}, authorize = () => {} }) {
   // 1. Inspect .env.schema metadata (never returns secret values)
   server.tool(
     "varlock_schema_inspect",
@@ -22,6 +22,7 @@ export function registerVarlockTools(server, { workspaceDir, audit = () => {} })
       repo: z.string().describe("Repository folder name inside the agent workspace"),
     },
     async ({ repo }) => {
+      authorize("varlock_schema_inspect", repo);
       audit({ tool: "varlock_schema_inspect", repo });
       const repoDir = resolveRepoDir(workspaceDir, repo);
       const schemaPath = path.join(repoDir, ".env.schema");
@@ -59,6 +60,8 @@ export function registerVarlockTools(server, { workspaceDir, audit = () => {} })
       repo: z.string().describe("Repository folder name inside the agent workspace"),
     },
     async ({ repo }) => {
+      authorize("varlock_secret_scan", repo);
+      audit({ tool: "varlock_secret_scan", repo });
       const repoDir = resolveRepoDir(workspaceDir, repo);
 
       try {
@@ -102,6 +105,8 @@ export function registerVarlockTools(server, { workspaceDir, audit = () => {} })
       repo: z.string().describe("Repository folder name inside the agent workspace"),
     },
     async ({ repo }) => {
+      authorize("varlock_schema_validate", repo);
+      audit({ tool: "varlock_schema_validate", repo });
       const repoDir = resolveRepoDir(workspaceDir, repo);
 
       try {

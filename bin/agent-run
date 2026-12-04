@@ -1,21 +1,16 @@
 #!/usr/bin/env bash
 # agent-run — Launch an AI coding agent inside a per-repo `nono` kernel sandbox.
 #
-# Designed to run INSIDE the shared `devvm` Linux VM (using Linux Landlock),
-# or directly on macOS (using Apple Seatbelt).
-#
-# Security guarantees:
-#   1. Refuses to launch if plaintext .env files exist in the target repo.
-#   2. Scrubs vault & cloud secret env vars (OP_*, AWS_*, etc.) before exec.
-#   3. Sets APP_ENV=sandbox so Varlock resolves only safe local/mock values.
-#   4. Wraps the agent in `nono run --allow <repo-dir>` so the OS kernel blocks
-#      any read/write access to sibling repositories or sensitive paths.
+# Explicit Launch & Prompt Contract (for standalone use or Regent orchestrator):
+#   - Accepts --prompt-file <path> (or REGENT_PROMPT_FILE env var) and delivers
+#     its EXACT, unedited multiline contents to the agent CLI.
+#   - Accepts --session-id <id> and prints a JSON session handle on startup.
+#   - Refuses plaintext .env files and scrubs vault/cloud secret env vars.
+#   - Wraps execution in `nono run --allow <repo-dir>` (Linux Landlock inside devvm,
+#     or macOS Seatbelt on host).
 
 set -euo pipefail
 
-# Determine workspace root:
-# - If running from $AGENT_WORKSPACE/.sandbox-bin/agent-run, workspace is parent dir.
-# - Otherwise fall back to $AGENT_WORKSPACE or $HOME/agent-workspace.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ "$(basename "$SCRIPT_DIR")" = ".sandbox-bin" ]; then
   WORKSPACE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -26,26 +21,27 @@ fi
 DRY_RUN=0
 BLOCK_NET=0
 ALLOW_DOTENV=0
+PROMPT_FILE="${REGENT_PROMPT_FILE:-}"
+SESSION_ID="${REGENT_SESSION_ID:-session-$$}"
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [options] <repo-name> <claude|codex|shell> [-- <extra-args>...]
+Usage: $(basename "$0") [options] <repo-name> <claude|codex|antigravity|shell> [-- <extra-args>...]
 
 Options:
-  --dry-run       Preview the exact nono sandbox permissions without launching
-  --block-net     Block all outbound network access for this agent session
-  --allow-dotenv  Override the safety check blocking plaintext .env files (not recommended)
-  -h, --help      Show this help message
-
-Examples:
-  $(basename "$0") my-api claude
-  $(basename "$0") --block-net my-api claude -- --print "run unit tests"
-  $(basename "$0") --dry-run my-frontend codex
+  --prompt-file <path>  Deliver exact verbatim multiline prompt file to the agent
+  --session-id <id>     Attach an explicit session handle ID
+  --dry-run             Preview the exact nono sandbox permissions without launching
+  --block-net           Block all outbound network access for this agent session
+  --allow-dotenv        Override the safety check blocking plaintext .env files (not recommended)
+  -h, --help            Show this help message
 EOF
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --prompt-file)  PROMPT_FILE="${2:-}"; shift ;;
+    --session-id)   SESSION_ID="${2:-}"; shift ;;
     --dry-run)      DRY_RUN=1 ;;
     --block-net)    BLOCK_NET=1 ;;
     --allow-dotenv) ALLOW_DOTENV=1 ;;
@@ -65,7 +61,6 @@ if [ -z "$REPO_NAME" ] || [ -z "$AGENT_KIND" ]; then
 fi
 shift 2
 
-# Optional `--` separator before extra agent args
 if [ "${1:-}" = "--" ]; then
   shift
 fi
@@ -74,8 +69,11 @@ EXTRA_ARGS=("$@")
 REPO_DIR="$WORKSPACE_DIR/$REPO_NAME"
 if [ ! -d "$REPO_DIR" ]; then
   echo "Error: Repository not found at $REPO_DIR" >&2
-  echo "Available repositories in $WORKSPACE_DIR:" >&2
-  find "$WORKSPACE_DIR" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -exec basename {} \; >&2 || true
+  exit 1
+fi
+
+if [ -n "$PROMPT_FILE" ] && [ ! -r "$PROMPT_FILE" ]; then
+  echo "Error: Prompt file not readable: $PROMPT_FILE" >&2
   exit 1
 fi
 
@@ -97,24 +95,47 @@ if [ "$ALLOW_DOTENV" -eq 0 ]; then
   fi
 fi
 
-# Guardrail 2: Map agent kind to nono profile & binary
+# Guardrail 2: Map agent kind to nono profile & binary + explicit prompt delivery
 NONO_ARGS=(run --allow "$REPO_DIR")
-AGENT_CMD=()
+if [ -n "$PROMPT_FILE" ]; then
+  NONO_ARGS+=(--read "$PROMPT_FILE")
+fi
 
+PROMPT_CONTENT=""
+if [ -n "$PROMPT_FILE" ]; then
+  PROMPT_CONTENT="$(cat "$PROMPT_FILE")"
+fi
+
+AGENT_CMD=()
 case "$AGENT_KIND" in
   claude)
     NONO_ARGS+=(--profile claude-code)
-    AGENT_CMD=(claude)
+    if [ -n "$PROMPT_FILE" ]; then
+      AGENT_CMD=(claude -p "$PROMPT_CONTENT")
+    else
+      AGENT_CMD=(claude)
+    fi
     ;;
   codex)
     NONO_ARGS+=(--profile codex)
-    AGENT_CMD=(codex)
+    if [ -n "$PROMPT_FILE" ]; then
+      AGENT_CMD=(codex exec "$PROMPT_CONTENT")
+    else
+      AGENT_CMD=(codex)
+    fi
+    ;;
+  antigravity)
+    if [ -n "$PROMPT_FILE" ]; then
+      AGENT_CMD=(agy -p "$PROMPT_CONTENT")
+    else
+      AGENT_CMD=(agy)
+    fi
     ;;
   shell)
     AGENT_CMD=("${SHELL:-/bin/bash}")
     ;;
   *)
-    echo "Error: Unsupported agent '$AGENT_KIND'. Use: claude | codex | shell" >&2
+    echo "Error: Unsupported agent '$AGENT_KIND'. Use: claude | codex | antigravity | shell" >&2
     exit 1
     ;;
 esac
@@ -133,14 +154,13 @@ unset OP_SERVICE_ACCOUNT_TOKEN OP_CONNECT_TOKEN OP_SESSION_my \
       STRIPE_SECRET_KEY DATABASE_URL PRODUCTION_DATABASE_URL \
       DOPPLER_TOKEN VAULT_TOKEN 2>/dev/null || true
 
-# Force Varlock into sandbox mode (resolves mock/local values only)
 export APP_ENV="${SANDBOX_APP_ENV:-sandbox}"
+export REGENT_SESSION_ID="$SESSION_ID"
+export REGENT_PROMPT_FILE="$PROMPT_FILE"
 
-echo "==> Launching '$AGENT_KIND' inside nono sandbox"
-echo "    Repo:    $REPO_DIR (isolated from all sibling repos)"
-echo "    APP_ENV: $APP_ENV"
-echo "    Network: $([ "$BLOCK_NET" -eq 1 ] && echo "blocked" || echo "governed by devvm allowlist")"
-echo
+# Emit machine-readable session handle for orchestrators (like Regent)
+printf '[agent-run:session] {"sessionId":"%s","repo":"%s","agent":"%s","pid":%d,"promptFile":"%s"}\n' \
+  "$SESSION_ID" "$REPO_NAME" "$AGENT_KIND" "$$" "$PROMPT_FILE"
 
 cd "$REPO_DIR"
 exec nono "${NONO_ARGS[@]}" -- "${AGENT_CMD[@]}" "${EXTRA_ARGS[@]}"
