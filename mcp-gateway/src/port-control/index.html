@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Port Control — Courier Policy Console</title>
+    <style>
+      :root {
+        --bg: #09090b;
+        --surface: #111114;
+        --surface-2: #17171c;
+        --surface-hover: #1e1e24;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --text: #f4f4f5;
+        --text-2: #a1a1aa;
+        --text-3: #71717a;
+        --green: #34d399;
+        --green-bg: rgba(52, 211, 153, 0.12);
+        --amber: #fbbf24;
+        --amber-bg: rgba(251, 191, 36, 0.12);
+        --red: #f87171;
+        --red-bg: rgba(248, 113, 113, 0.12);
+        --indigo: #818cf8;
+        --indigo-bg: rgba(129, 140, 248, 0.12);
+        --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 13px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+      body { display: flex; flex-direction: column; }
+
+      header {
+        height: 48px;
+        flex-shrink: 0;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+      .badge-shield {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 3px 8px;
+        border-radius: 99px;
+        background: var(--green-bg);
+        color: var(--green);
+        border: 1px solid rgba(52, 211, 153, 0.25);
+      }
+      .header-right { display: flex; align-items: center; gap: 10px; }
+
+      main {
+        flex: 1;
+        display: grid;
+        grid-template-columns: minmax(210px, 240px) minmax(420px, 1fr) minmax(270px, 320px);
+        min-height: 0;
+      }
+      section {
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+      section:last-child { border-right: none; }
+      .rail-head {
+        height: 44px;
+        flex-shrink: 0;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--text-2);
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+      }
+      .rail-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      button {
+        font-family: var(--sans);
+        cursor: pointer;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 500;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-2);
+        color: var(--text);
+        padding: 5px 10px;
+      }
+      button:hover { background: var(--surface-hover); }
+      button.primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+      button.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+      button.ghost:hover { background: var(--surface-2); color: var(--text); }
+
+      .nav-item {
+        padding: 9px 11px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .nav-item:hover { background: var(--surface-2); }
+      .nav-item.active { border-color: rgba(255, 255, 255, 0.28); background: var(--surface-2); }
+
+      .op-row {
+        padding: 11px 13px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .op-row.locked { opacity: 0.65; border-style: dashed; }
+      .op-left { display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1; }
+      .op-left input[type="checkbox"] { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--text); cursor: pointer; }
+      .op-left input[type="checkbox"]:disabled { cursor: not-allowed; }
+      .op-id { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--text); }
+      .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+      .chip {
+        font-family: var(--mono);
+        font-size: 10px;
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: var(--surface-2);
+        color: var(--text-2);
+        border: 1px solid var(--border);
+      }
+      .chip.LOW { background: var(--green-bg); color: var(--green); border-color: transparent; }
+      .chip.MEDIUM { background: var(--amber-bg); color: var(--amber); border-color: transparent; }
+      .chip.HIGH, .chip.CRITICAL { background: var(--red-bg); color: var(--red); border-color: transparent; }
+      .chip.MONITOR { background: var(--indigo-bg); color: var(--indigo); border-color: transparent; }
+      .reason { font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
+
+      pre.json-out {
+        margin: 0;
+        padding: 10px;
+        border-radius: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-family: var(--mono);
+        font-size: 11px;
+        color: #d4d4d8;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      dialog {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border-strong);
+        border-radius: 12px;
+        padding: 18px;
+        width: 480px;
+        max-width: 92vw;
+      }
+      dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+      .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+      .field label { font-size: 11.5px; color: var(--text-2); }
+      .field input, .field textarea {
+        background: var(--bg);
+        border: 1px solid var(--border-strong);
+        color: var(--text);
+        border-radius: 7px;
+        padding: 8px 10px;
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span>⚓ Port Control</span>
+        <span class="badge-shield">TRUSTED PATH · HOST ONLY</span>
+      </div>
+      <div class="header-right">
+        <button id="org-toggle-btn"></button>
+        <button class="primary" id="map-custom-btn">+ Map Spec</button>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <div class="rail-head"><span>Mapped Resources</span></div>
+        <div class="rail-body" id="resource-list"></div>
+      </section>
+
+      <section>
+        <div class="rail-head">
+          <span id="center-title">Surface Area</span>
+          <span id="center-summary" style="font-family: var(--mono); text-transform: none"></span>
+        </div>
+        <div class="rail-body" id="ops-list"></div>
+      </section>
+
+      <section>
+        <div class="rail-head">
+          <span>Security Telemetry &amp; Policy</span>
+        </div>
+        <div class="rail-body" id="right-pane"></div>
+      </section>
+    </main>
+
+    <dialog id="map-dialog">
+      <div style="font-weight: 600; font-size: 14px; margin-bottom: 12px">Map OpenAPI or MCP tools/list JSON</div>
+      <form id="map-form">
+        <div class="field">
+          <label>Resource Name</label>
+          <input name="resourceName" placeholder="linear" required />
+        </div>
+        <div class="field">
+          <label>OpenAPI 3.x JSON or MCP tools array</label>
+          <textarea name="spec" rows="8" required placeholder='[{"name":"get_issue","description":"Read issue by ID"}]'></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px">
+          <button type="button" id="cancel-map">Cancel</button>
+          <button type="submit" class="primary">Map Surface</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script>
+      let state = null;
+      let selectedResource = "stripe";
+
+      function esc(s) {
+        return String(s || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      }
+
+      async function fetchState() {
+        const res = await fetch("/api/state");
+        state = await res.json();
+        if (!state.resources[selectedResource]) {
+          selectedResource = Object.keys(state.resources)[0];
+        }
+        render();
+      }
+
+      function render() {
+        const orgBtn = document.getElementById("org-toggle-btn");
+        orgBtn.textContent = state.orgPolicyEnabled
+          ? `Org Policy: ON (${state.orgPolicy.org})`
+          : "Org Policy: OFF (local only)";
+
+        // Left rail: resources
+        const resList = document.getElementById("resource-list");
+        resList.innerHTML = Object.entries(state.resources)
+          .map(([key, r]) => {
+            const enabled = r.operations.filter((o) => o.effectiveEnabled).length;
+            return `
+              <div class="nav-item ${key === selectedResource ? "active" : ""}" data-res="${esc(key)}">
+                <div>
+                  <div style="font-weight:600">${esc(r.resource)}</div>
+                  <div style="font-size:11px;color:var(--text-3);font-family:var(--mono)">${esc(r.kind)} · ${enabled}/${r.operations.length} active</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        resList.querySelectorAll("[data-res]").forEach((n) => {
+          n.addEventListener("click", () => {
+            selectedResource = n.dataset.res;
+            render();
+          });
+        });
+
+        // Center: operations checklist
+        const cur = state.resources[selectedResource];
+        document.getElementById("center-title").textContent = `${cur.resource} (${cur.kind})`;
+        const activeCount = cur.operations.filter((o) => o.effectiveEnabled).length;
+        const blockedCount = cur.operations.filter((o) => o.approvalMode === "blocked").length;
+        document.getElementById("center-summary").textContent = `${activeCount} allowed · ${blockedCount} locked`;
+
+        const opsEl = document.getElementById("ops-list");
+        opsEl.innerHTML = cur.operations
+          .map((op) => {
+            const locked = op.decidedBy === "structural-floor" || op.decidedBy === "remote-org-policy";
+            return `
+              <div class="op-row ${locked ? "locked" : ""}">
+                <div class="op-left">
+                  <input type="checkbox" ${op.effectiveEnabled ? "checked" : ""} ${locked ? "disabled" : ""} data-op="${esc(op.id)}" />
+                  <div style="min-width:0">
+                    <div class="op-id">${esc(op.id)}</div>
+                    <div class="chips">
+                      <span class="chip ${esc(op.severity)}">${esc(op.severity)}</span>
+                      <span class="chip">${esc(op.approvalMode)}</span>
+                      ${op.monitored ? `<span class="chip MONITOR">MONITOR</span>` : ""}
+                      ${op.needsLazyExplain ? `<span class="chip MEDIUM">LOW CONF (${op.minConfidence}) · LAZY EXPLAIN</span>` : ""}
+                      ${(op.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}
+                    </div>
+                    ${op.reason ? `<div class="reason">${esc(op.reason)}</div>` : ""}
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        opsEl.querySelectorAll("input[data-op]").forEach((cb) => {
+          cb.addEventListener("change", async () => {
+            await fetch("/api/local-policy/toggle", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ id: cb.dataset.op, enable: cb.checked }),
+            });
+            await fetchState();
+          });
+        });
+
+        // Right: Telemetry + Effective Policy preview
+        const right = document.getElementById("right-pane");
+        const exported = {
+          resource: cur.resource,
+          orgPolicy: state.orgPolicyEnabled ? state.orgPolicy.org : null,
+          allowed: cur.operations.filter((o) => o.effectiveEnabled).map((o) => ({ id: o.id, mode: o.approvalMode, monitored: o.monitored })),
+          blocked: cur.operations.filter((o) => !o.effectiveEnabled).map((o) => ({ id: o.id, by: o.decidedBy })),
+        };
+        right.innerHTML = `
+          <div style="font-size:11px;color:var(--text-3);font-family:var(--mono);text-transform:uppercase">Recent Scrutinized / Blocked Events</div>
+          ${state.telemetry
+            .map(
+              (ev) => `
+              <div class="op-row" style="padding:8px 10px">
+                <div style="min-width:0">
+                  <div class="op-id" style="font-size:11.5px">${esc(ev.shuttle)}</div>
+                  <div class="chips">
+                    <span class="chip ${ev.posture === "HARD_DENY" ? "CRITICAL" : "MONITOR"}">${esc(ev.posture)}</span>
+                    <span class="chip">${esc(ev.repo)}</span>
+                  </div>
+                  <div class="reason">${esc(ev.outcome)}</div>
+                </div>
+              </div>
+            `
+            )
+            .join("")}
+          <div style="font-size:11px;color:var(--text-3);font-family:var(--mono);text-transform:uppercase;margin-top:6px">Effective Policy Export</div>
+          <pre class="json-out">${esc(JSON.stringify(exported, null, 2))}</pre>
+        `;
+      }
+
+      document.getElementById("org-toggle-btn").addEventListener("click", async () => {
+        await fetch("/api/org-policy/toggle", { method: "POST" });
+        await fetchState();
+      });
+
+      const dialog = document.getElementById("map-dialog");
+      document.getElementById("map-custom-btn").addEventListener("click", () => dialog.showModal());
+      document.getElementById("cancel-map").addEventListener("click", () => dialog.close());
+      document.getElementById("map-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const res = await fetch("/api/map-custom", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ resourceName: fd.get("resourceName"), spec: fd.get("spec") }),
+        });
+        const data = await res.json();
+        if (data.resource) selectedResource = data.resource;
+        e.target.reset();
+        dialog.close();
+        await fetchState();
+      });
+
+      fetchState();
+    </script>
+  </body>
+</html>
