@@ -82,8 +82,21 @@ To support teams and companies, `mcp-gateway` evaluates policies in strict top-d
 
 ---
 
-## 3. Solving the "Who Watches the Builder?" Paradox
+## 3. Hard Trust Boundary: Monarch ↔ Sentry Trusted Path
 
-- The Shuttle Builder AI **never writes executable host code** and **never sees host credentials**.
-- It is 100% sandboxed and outputs only **declarative JSON Shuttle manifests** bound to audited built-in host primitives (`http_get`, `http_post`, `cli_fixed_subcommand`, `varlock_schema_only`).
-- Every manifest passes through the **Deterministic Static Risk Rater** (pure code, zero LLM), **Remote Org Policy check**, and **Monarch sign-off** before `mcp-gateway` activates it.
+**The Sentry lives inside `agent-sandbox` (not inside Regent) and holds higher authority than Regent and every other AI persona.**
+
+- **Total Segregation:** Regent, Spies, Ministers, The Inquisitor, and The Steward have **zero** access to The Sentry's policy/admin endpoints and **cannot** instruct, bias, or modify what crosses the sandbox doorway.
+- **Direct Monarch ↔ Sentry Channel:** When a Minister hits a blocked tool/API, Regent may note that it is blocked, **but Regent never renders or proxies Sentry approval decisions**. Instead, the Monarch interacts directly with The Sentry (either via Sentry's standalone local UI or an isolated Sentry panel in Regent wired directly to `agent-sandbox`'s host-only Sentry endpoint):
+  1. The Sentry blocks the unapproved call and surfaces the raw, factual block event directly to the Monarch.
+  2. The Monarch clicks **Map Least-Risk Profile** → The Sentry runs the Structural Floor + Multi-Label Decisions API and presents the scored surface-area checklist.
+  3. The Monarch approves or customizes the profile directly with The Sentry → the sandboxed agent can now use *only* that approved surface area.
+- **Declarative Only:** The Shuttle Builder never writes executable host code and never sees host credentials—it outputs only declarative JSON manifests executed by audited host primitives.
+
+---
+
+## 4. Future Roadmap: Ingress & Egress Content Scanning
+
+Because The Sentry sits on every doorway in and out of the sandbox, future milestones will add:
+- **Ingress Scanning:** Prompt-injection detection on incoming third-party data (GitHub issues, PR comments, external API responses) before it enters the sandbox.
+- **Egress Scanning:** Deep inspection of outbound commands and payloads for high-risk data, PII, or credential exfiltration before anything leaves the sandbox.
