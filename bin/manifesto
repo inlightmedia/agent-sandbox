@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * sandbox-shuttle — Map an OpenAPI spec or upstream MCP tools/list into a scored
- * Capability Landscape and evaluate it against Remote Org Policy > Local Policy.
+ * manifesto — Map an OpenAPI spec or upstream MCP tools/list into a scored
+ * Capability Landscape and apply Remote Org Policy > Local Policy.
  *
  * Usage:
- *   ./bin/sandbox-shuttle map --resource <name> --spec <file.json> [--kind openapi|mcp] \
+ *   ./bin/manifesto map --resource <name> --spec <file.json> [--kind openapi|mcp] \
  *     [--org-policy <file-or-https-url>] [--local-policy <file.json>] [--out <policy.json>]
  */
 
@@ -33,7 +33,7 @@ async function main() {
 
   if (!cmd || cmd === "help" || flags.help) {
     console.log(`Usage:
-  sandbox-shuttle map --resource <name> --spec <file.json> [--kind openapi|mcp] [--org-policy <path|url>] [--local-policy <path>] [--out <path>]`);
+  manifesto map --resource <name> --spec <file.json> [--kind openapi|mcp] [--org-policy <path|url>] [--local-policy <path>] [--out <path>]`);
     return;
   }
 
