@@ -1,4 +1,6 @@
-# Declarative MCP Shuttle Builder, Surface-Area Mapper & Policy Hierarchy
+# The Sentry: Declarative MCP Shuttle Builder, Surface-Area Mapper & Policy Hierarchy
+
+> **Role in the Court:** **The Sentry** stands at the doorway of the sandbox, inspecting every API, CLI, and MCP surface area, stripping out unsafe capabilities, and enforcing `Structural Floor > Remote Org Policy > Local Policy` before anything crosses the boundary.
 
 ## The Problem: Sandbox Friction vs. Agent Capability Discovery
 
