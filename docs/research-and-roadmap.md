@@ -6,7 +6,7 @@ This document captures our ongoing architecture research for evolving `agent-san
 
 ## 1. Control Plane UI: Two-Repo Split (`agent-sandbox` + Separate `regent` Repo)
 
-> **Architectural Decision:** Keep `agent-sandbox` strictly as a **standalone, zero-UI security & execution substrate** (`devvm` + `nono` + host-only `varlock` + `mcp-gateway`). Build **Regent** (`inlightmedia/regent`, the King → Regent → Spies → Short-Lived Ministers control plane) as a **separate companion repository** that plugs into `agent-sandbox` via the clean execution contract in [orchestrator-integration.md](orchestrator-integration.md).
+> **Architectural Decision:** Keep `agent-sandbox` strictly as a **standalone, zero-UI security & execution substrate** (`devvm` + `nono` + host-only `varlock` + `mcp-gateway`). Build **Regent** (`inlightmedia/regent`, the Monarch → Regent → Spies → Short-Lived Ministers control plane) as a **separate companion repository** that plugs into `agent-sandbox` via the clean execution contract in [orchestrator-integration.md](orchestrator-integration.md).
 
 ### What T3 Code Already Gives Us (Reference)
 - **License:** MIT (fully open-source and forkable at `github.com/pingdotgg/t3code`).

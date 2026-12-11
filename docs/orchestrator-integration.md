@@ -2,7 +2,7 @@
 
 `agent-sandbox` is intentionally a **standalone security & execution substrate** (`devvm` + `nono` + host-only `varlock` + `mcp-gateway`). You can use it directly from your terminal with zero UI or orchestrator dependencies.
 
-External multi-agent control planes—such as the companion **Regent** (`regent`) repository (King → Regent → Short-Lived Ministers)—plug into `agent-sandbox` cleanly through the stable contract below.
+External multi-agent control planes—such as the companion **Regent** (`regent`) repository (Monarch → Regent → Short-Lived Ministers)—plug into `agent-sandbox` cleanly through the stable contract below.
 
 ---
 
