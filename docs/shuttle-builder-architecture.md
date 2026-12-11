@@ -92,7 +92,7 @@ To support teams and companies, `mcp-gateway` evaluates policies in strict top-d
 
 **The Courier lives inside `agent-sandbox` (not inside Regent) and holds higher authority than Regent and every other AI persona.**
 
-- **Total Segregation:** Regent, Spies, Ministers, The Inquisitor, and The Steward have **zero** access to The Courier's policy/admin endpoints and **cannot** instruct, bias, or modify what crosses the sandbox boundary.
+- **Total Segregation:** Regent, Scouts, Ministers, The Inquisitor, and The Steward have **zero** access to The Courier's policy/admin endpoints and **cannot** instruct, bias, or modify what crosses the sandbox boundary.
 - **Direct Monarch ↔ Courier Channel:** When a Minister hits a blocked tool/API, Regent may note that it is blocked, **but Regent never renders or proxies Courier approval decisions**. Instead, the Monarch interacts directly with The Courier (either via Courier's standalone local UI or an isolated Courier panel in Regent wired directly to `agent-sandbox`'s host-only Courier endpoint):
   1. The Courier blocks the unapproved call and surfaces the raw, factual block event directly to the Monarch.
   2. The Monarch clicks **Map Least-Risk Profile** → The Courier runs the Structural Floor + Multi-Label Decisions API and presents the scored surface-area checklist.
