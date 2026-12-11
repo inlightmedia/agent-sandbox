@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/**
+ * sandbox-shuttle — Map an OpenAPI spec or upstream MCP tools/list into a scored
+ * Capability Landscape and evaluate it against Remote Org Policy > Local Policy.
+ *
+ * Usage:
+ *   ./bin/sandbox-shuttle map --resource <name> --spec <file.json> [--kind openapi|mcp] \
+ *     [--org-policy <file-or-https-url>] [--local-policy <file.json>] [--out <policy.json>]
+ */
+
+import fs from "node:fs";
+import { DecisionsRiskClassifier } from "../mcp-gateway/src/shuttles/classifier.js";
+import { mapMcpToolsSurface, mapOpenApiSurface } from "../mcp-gateway/src/shuttles/mapper.js";
+import { evaluateLandscapePolicy, loadRemoteOrgPolicy } from "../mcp-gateway/src/shuttles/policy-engine.js";
+
+function parseArgs(argv) {
+  const pos = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const k = a.slice(2);
+      if (i + 1 < argv.length && !argv[i + 1].startsWith("--")) flags[k] = argv[++i];
+      else flags[k] = true;
+    } else pos.push(a);
+  }
+  return { pos, flags };
+}
+
+async function main() {
+  const { pos, flags } = parseArgs(process.argv.slice(2));
+  const cmd = pos[0];
+
+  if (!cmd || cmd === "help" || flags.help) {
+    console.log(`Usage:
+  sandbox-shuttle map --resource <name> --spec <file.json> [--kind openapi|mcp] [--org-policy <path|url>] [--local-policy <path>] [--out <path>]`);
+    return;
+  }
+
+  if (cmd !== "map") {
+    throw new Error(`Unknown command: "${cmd}"`);
+  }
+
+  const resourceName = flags.resource;
+  const specPath = flags.spec;
+  if (!resourceName || !specPath) {
+    throw new Error("Both --resource and --spec are required.");
+  }
+
+  const rawSpec = JSON.parse(fs.readFileSync(specPath, "utf8"));
+  const kind = flags.kind || (rawSpec.openapi || rawSpec.paths ? "openapi" : "mcp");
+  const classifier = new DecisionsRiskClassifier();
+
+  const landscape =
+    kind === "openapi"
+      ? await mapOpenApiSurface(rawSpec, { resourceName, classifier })
+      : await mapMcpToolsSurface(Array.isArray(rawSpec) ? rawSpec : rawSpec.tools || [], {
+          resourceName,
+          classifier,
+        });
+
+  const orgPolicy = flags["org-policy"] ? await loadRemoteOrgPolicy(flags["org-policy"]) : null;
+  const localPolicy = flags["local-policy"]
+    ? JSON.parse(fs.readFileSync(flags["local-policy"], "utf8"))
+    : null;
+
+  const effective = evaluateLandscapePolicy(landscape, { orgPolicy, localPolicy });
+  const output = {
+    resource: resourceName,
+    kind,
+    orgPolicyApplied: orgPolicy?.org || null,
+    totalOperations: effective.length,
+    enabledCount: effective.filter((e) => e.effectiveEnabled).length,
+    needsLazyExplainCount: effective.filter((e) => e.needsLazyExplain).length,
+    operations: effective,
+  };
+
+  if (flags.out) {
+    fs.writeFileSync(flags.out, `${JSON.stringify(output, null, 2)}\n`);
+    console.log(`Wrote effective Shuttle policy to ${flags.out}`);
+  } else {
+    console.log(JSON.stringify(output, null, 2));
+  }
+}
+
+main().catch((err) => {
+  console.error(`Error: ${err.message}`);
+  process.exit(1);
+});

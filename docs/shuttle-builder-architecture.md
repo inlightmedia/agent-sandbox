@@ -15,7 +15,10 @@ Instead of wiring one tool call at a time in the dark, point the **Shuttle Build
 - A **CLI surface** (e.g., `gh`, `kubectl`, `wrangler`)
 - An **upstream MCP server's `tools/list` schema**
 
-The sandboxed Shuttle Builder inspects the full schema and generates a **Declarative Capability Landscape** (pure JSON manifests—never arbitrary executable host code), where every endpoint/subcommand is statically scored by the **Deterministic Risk Rater**:
+The sandboxed Shuttle Builder inspects the full schema and generates a **Declarative Capability Landscape** (pure JSON manifests—never arbitrary executable host code), evaluated by a **2-Layer Risk Pipeline** (zero fragile regex heuristics!):
+
+1. **Layer 1 — Deterministic Structural Floor (`mcp-gateway/src/shuttles/structural-floor.js`):** Enforces hard mechanical invariants only (audited primitive, no raw shell/arg passthrough, no wildcard `*` origins, no `$HOME` paths, anchored parameter regexes, mandatory output redaction).
+2. **Layer 2 — Multi-Label Decisions API Classifier (`mcp-gateway/src/shuttles/classifier.js`):** Classifies each operation across **3 orthogonal axes** (`action`, `data`, `scope`) with confidence scores. Those exact labels **are** the UI explanation (no thinking model needed!). Any operation with confidence `< 0.75` is flagged `needsLazyExplain: true` so a generative model is invoked **lazily only on ambiguous edge cases or on demand**.
 
 | Risk Level | Default Posture | Examples | Enforcement |
 | :--- | :--- | :--- | :--- |
