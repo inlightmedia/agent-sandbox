@@ -45,6 +45,8 @@ To support teams and companies, `mcp-gateway` evaluates policies in strict top-d
 1. Remote Org Policy (signed HTTPS / Git URL, cached locally)
    ├── hardDeny[]      → Company blacklist. CANNOT be overridden locally.
    ├── forceConfirm[]  → Org allows only with Monarch confirmation per call.
+   ├── monitor[]       → Allowed, but tagged `high_scrutiny` and streamed to the org
+   │                     security telemetry pipeline (SIEM / webhook) for review.
    └── orgDefaults{}   → Pre-approved safe baseline shapes for instant onboarding.
            │
            ▼
@@ -56,6 +58,10 @@ To support teams and companies, `mcp-gateway` evaluates policies in strict top-d
 3. Built-in Gateway Floor (non-negotiable)
    └── Output secret redaction + zero raw shell passthrough + per-task/repo HMAC tokens.
 ```
+
+### Standalone Sentry Policy Studio & Security Telemetry Loop
+- **Standalone App:** The Sentry is designed to run independently of Regent—both for individual developers authoring local policies and for company security teams mapping APIs/CLIs/MCPs to publish versioned Remote Org Policies.
+- **Data-Driven Policy Feedback Loop:** Every `ALLOW`, `MONITOR`, `CONFIRM`, and `HARD_DENY` event emits a secret-redacted structured telemetry record (`{ timestamp, org, repo, agent, shuttle, riskAxes, severity, posture, outcome }`) to a pluggable sink (local JSONL, HTTPS webhook, or SIEM), letting security teams observe real high-risk agent tool usage and refine policies from actual data.
 
 ### Example Remote Org Policy (`org-policy.json`)
 
