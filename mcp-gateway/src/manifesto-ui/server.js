@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 /**
- * Port Control — Standalone Policy & Surface-Area Console for The Courier.
+ * Manifesto UI — Standalone Policy & Surface-Area Console for The Courier.
  *
  * Runs strictly on the developer's HOST (default http://127.0.0.1:7338),
  * completely segregated from Regent and all untrusted guest agents.
- * Allows the Monarch (or an org security team) to map OpenAPI / MCP surfaces,
- * inspect 3-axis Decisions API risk chips, enforce Remote Org Policy > Local Policy,
- * and export declarative policies for `mcp-gateway`.
  */
 
 import fs from "node:fs";
@@ -139,7 +136,7 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-export function startPortControl({ port = 7338, host = "127.0.0.1" } = {}) {
+export function startManifestoUi({ port = 7338, host = "127.0.0.1" } = {}) {
   let orgPolicyEnabled = true;
   const localPolicy = { enabled: [], disabled: [] };
   const telemetry = [
@@ -251,7 +248,7 @@ export function startPortControl({ port = 7338, host = "127.0.0.1" } = {}) {
 
   return new Promise((resolve) => {
     server.listen(port, host, () => {
-      console.log(`[port-control] Listening on http://${host}:${port} (Trusted Path — host only)`);
+      console.log(`[manifesto-ui] Listening on http://${host}:${port} (Trusted Path — host only)`);
       resolve(server);
     });
   });
@@ -260,5 +257,5 @@ export function startPortControl({ port = 7338, host = "127.0.0.1" } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const portArgIdx = process.argv.indexOf("--port");
   const port = portArgIdx > -1 ? Number(process.argv[portArgIdx + 1]) : 7338;
-  startPortControl({ port });
+  startManifestoUi({ port });
 }

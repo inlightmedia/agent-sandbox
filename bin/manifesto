@@ -9,6 +9,7 @@
  */
 
 import fs from "node:fs";
+import { startManifestoUi } from "../mcp-gateway/src/manifesto-ui/server.js";
 import { DecisionsRiskClassifier } from "../mcp-gateway/src/shuttles/classifier.js";
 import { mapMcpToolsSurface, mapOpenApiSurface } from "../mcp-gateway/src/shuttles/mapper.js";
 import { evaluateLandscapePolicy, loadRemoteOrgPolicy } from "../mcp-gateway/src/shuttles/policy-engine.js";
@@ -33,7 +34,16 @@ async function main() {
 
   if (!cmd || cmd === "help" || flags.help) {
     console.log(`Usage:
+  manifesto ui [--port 7338]
   manifesto map --resource <name> --spec <file.json> [--kind openapi|mcp] [--org-policy <path|url>] [--local-policy <path>] [--out <path>]`);
+    return;
+  }
+
+  if (cmd === "ui") {
+    await startManifestoUi({
+      port: Number(flags.port || 7338),
+      host: flags.host || "127.0.0.1",
+    });
     return;
   }
 
